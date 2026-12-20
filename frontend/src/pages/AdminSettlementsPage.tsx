@@ -1,17 +1,104 @@
-import { ArrowLeft, Gift, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, Copy, Gift, RefreshCw, Save, Ticket } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { apiRequest, jsonBody } from "../api/client";
 import { PageLoader } from "../components/Loading";
 import { Notice } from "../components/Notice";
-import type { SettlementCategoryKey, SettlementSettings } from "../types";
+import { formatSettlementTickets, settlementCategoryMeta, settlementCategoryOrder } from "../lib/settlement";
+import type { SettlementCategoryKey, SettlementSettings, SettlementTicketHolder } from "../types";
 
-const prizeFields = [
-  { category: "matches", label: "경기 수 부문" },
-  { category: "wins", label: "승리 수 부문" },
-  { category: "losses", label: "패배 수 부문" },
-] as const satisfies readonly { category: SettlementCategoryKey; label: string }[];
+type TicketResults = Record<SettlementCategoryKey, SettlementTicketHolder[]>;
+
+function TicketResultsCard() {
+  const [results, setResults] = useState<TicketResults | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [copying, setCopying] = useState(false);
+  const [feedback, setFeedback] = useState<{ label: string; fallback?: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setResults(null);
+    setError("");
+    setFeedback(null);
+    apiRequest<TicketResults>("/admin/settlements/tickets", { signal: controller.signal })
+      .then(setResults)
+      .catch((caught) => {
+        if (!controller.signal.aborted) {
+          setError(caught instanceof Error ? caught.message : "추첨권 결과를 불러오지 못했습니다.");
+        }
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const copyTickets = async (category: SettlementCategoryKey) => {
+    if (!results?.[category].length || copying) return;
+    const label = settlementCategoryMeta[category].label;
+    const text = formatSettlementTickets(results[category]);
+    setCopying(true);
+    setFeedback(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback({ label });
+    } catch {
+      setFeedback({ label, fallback: text });
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  const loading = !results && !error;
+  return (
+    <section className="settlement-settings-card settlement-tickets card">
+      <div className="section-heading">
+        <span className="section-icon section-icon--blue"><Ticket size={22} /></span>
+        <h2>추첨권 결과</h2>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label="추첨권 결과 새로고침"
+          disabled={loading || copying}
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          <RefreshCw size={17} />
+        </button>
+      </div>
+      {loading && <p role="status">추첨권 결과를 불러오는 중입니다.</p>}
+      {error && <Notice>{error}</Notice>}
+      {results && settlementCategoryOrder.map((category) => {
+        const holders = results[category];
+        const total = holders.reduce((sum, holder) => sum + holder.tickets, 0);
+        const label = settlementCategoryMeta[category].label;
+        return (
+          <div className="settlement-ticket-row" key={category}>
+            <div>
+              <strong>{label} 부문</strong>
+              <small>{total ? `${holders.length}명 · 총 ${total}장` : "추첨권 없음"}</small>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              aria-label={`${label} 부문 추첨권 결과 복사`}
+              disabled={!total || copying}
+              onClick={() => void copyTickets(category)}
+            >
+              <Copy size={16} /> 복사
+            </button>
+          </div>
+        );
+      })}
+      {feedback && (feedback.fallback ? (
+        <label className="field">
+          {feedback.label} 부문 자동 복사에 실패했습니다. 아래 내용을 직접 복사해 주세요.
+          <input readOnly value={feedback.fallback} onFocus={(event) => event.target.select()} />
+        </label>
+      ) : (
+        <Notice tone="success">{`${feedback.label} 부문 추첨권 결과를 복사했습니다.`}</Notice>
+      ))}
+    </section>
+  );
+}
 
 export function AdminSettlementsPage() {
   const [settings, setSettings] = useState<SettlementSettings | null>(null);
@@ -78,7 +165,7 @@ export function AdminSettlementsPage() {
       <header className="admin-page-heading">
         <div>
           <h1>정산 설정</h1>
-          <p>선수 정산 화면에 표시할 부문별 상품을 관리합니다.</p>
+          <p>부문별 상품을 관리하고 추첨권 결과를 이름*장수 형식으로 복사합니다.</p>
         </div>
       </header>
 
@@ -97,9 +184,9 @@ export function AdminSettlementsPage() {
               <div><h2>부문별 상품</h2></div>
             </div>
             <div className="settlement-prize-fields">
-              {prizeFields.map(({ category, label }) => (
+              {settlementCategoryOrder.map((category) => (
                 <label className="field" key={category}>
-                  <span>{label}</span>
+                  <span>{settlementCategoryMeta[category].label} 부문</span>
                   <input
                     value={settings.prizes[category]}
                     disabled={saving}
@@ -124,6 +211,7 @@ export function AdminSettlementsPage() {
           </button>
         </form>
       )}
+      <TicketResultsCard />
     </div>
   );
 }

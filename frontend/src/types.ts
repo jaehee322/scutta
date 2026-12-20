@@ -155,10 +155,13 @@ export interface SettlementResponse {
   categories: SettlementCategory[];
 }
 
-export interface SettlementTicketEntry {
-  player_id: number;
+export interface SettlementTicketHolder {
   username: string;
   tickets: number;
+}
+
+export interface SettlementTicketEntry extends SettlementTicketHolder {
+  player_id: number;
   probability_percent: number;
   rank: number;
 }

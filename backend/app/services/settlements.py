@@ -18,6 +18,7 @@ from app.schemas.stats import (
     SettlementCategoryKey,
     SettlementDistribution,
     SettlementDistributionEntry,
+    SettlementTicketHolder,
 )
 from app.services.stats import PlayerStatsRow, list_player_stats
 
@@ -40,6 +41,31 @@ def _probability_percent(tickets: int, total_tickets: int) -> float:
     return round(tickets / total_tickets * 100, 2) if total_tickets else 0.0
 
 
+def _ticket_counts(rows: list[PlayerStatsRow], category: SettlementCategoryKey) -> dict[int, int]:
+    return {row.user_id: getattr(row, category.value) // 10 for row in rows}
+
+
+def _sorted_holders(rows: list[PlayerStatsRow], counts: dict[int, int]) -> list[PlayerStatsRow]:
+    return sorted(
+        (row for row in rows if counts[row.user_id] > 0),
+        key=lambda row: (-counts[row.user_id], row.username.casefold(), row.user_id),
+    )
+
+
+def get_admin_settlement_tickets(
+    db: Session,
+) -> dict[SettlementCategoryKey, list[SettlementTicketHolder]]:
+    rows = list_player_stats(db)
+    results = {}
+    for category in SettlementCategoryKey:
+        counts = _ticket_counts(rows, category)
+        results[category] = [
+            SettlementTicketHolder(username=row.username, tickets=counts[row.user_id])
+            for row in _sorted_holders(rows, counts)
+        ]
+    return results
+
+
 def calculate_settlement_tickets(
     rows: list[PlayerStatsRow],
     *,
@@ -49,7 +75,7 @@ def calculate_settlement_tickets(
 ) -> SettlementTicketCalculation:
     mine = next((row for row in rows if row.user_id == user_id), None)
     value = getattr(mine, category.value) if mine is not None else 0
-    tickets_by_player = {row.user_id: getattr(row, category.value) // 10 for row in rows}
+    tickets_by_player = _ticket_counts(rows, category)
     tickets = tickets_by_player.get(user_id, 0)
     total_tickets = sum(tickets_by_player.values())
     return SettlementTicketCalculation(
@@ -74,10 +100,7 @@ def get_settlement_distribution(
         rows, user_id=user_id, category=category, prize=getattr(settings.prizes, category.value)
     )
     tickets_by_player = calculation.tickets_by_player
-    holders = sorted(
-        (row for row in rows if tickets_by_player[row.user_id] > 0),
-        key=lambda row: (-tickets_by_player[row.user_id], row.username.casefold(), row.user_id),
-    )
+    holders = _sorted_holders(rows, tickets_by_player)
     entries = []
     previous_tickets = None
     rank = 0

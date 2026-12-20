@@ -172,6 +172,38 @@ def test_distribution_with_no_tickets_keeps_values_and_zero_probabilities(api) -
             assert body["entries"] == []
 
 
+def test_admin_tickets_include_only_holders_for_each_category(api) -> None:
+    api.create_admin()
+    first, second, third = _create_players(api, ["조재희", "김민수", "이서준"])
+    path = "/api/v1/admin/settlements/tickets"
+    admin = api.client()
+    assert admin.get(path).status_code == 401
+    api.login(admin, "admin", "admin-password")
+    assert admin.get(path).json() == {"matches": [], "wins": [], "losses": []}
+    with api.session_factory() as db:
+        _add_alternating_matches(db, first, second, 19)
+        _add_alternating_matches(db, first, third, 10)
+        db.commit()
+
+    response = admin.get(path)
+    assert response.status_code == 200
+    assert response.json() == {
+        "matches": [
+            {"username": "조재희", "tickets": 2},
+            {"username": "김민수", "tickets": 1},
+            {"username": "이서준", "tickets": 1},
+        ],
+        "wins": [{"username": "조재희", "tickets": 1}],
+        "losses": [
+            {"username": "김민수", "tickets": 1},
+            {"username": "조재희", "tickets": 1},
+        ],
+    }
+    player = api.client()
+    api.login(player, first.username, PLAYER_PASSWORD)
+    assert player.get(path).status_code == 403
+
+
 def test_distribution_requires_player_auth_and_supported_category(api) -> None:
     api.create_admin()
     player = _create_players(api, ["권한확인"])[0]

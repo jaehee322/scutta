@@ -55,7 +55,7 @@ export function AdminHomePage() {
           <AdminFeatureCard
             icon={<Gift size={22} />}
             title="정산 설정"
-            description="부문별 정산 상품 변경"
+            description="부문별 상품 변경·추첨권 결과 복사"
             href="/admin/settlements"
           />
           <AdminFeatureCard

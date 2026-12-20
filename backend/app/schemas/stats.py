@@ -63,10 +63,13 @@ class SettlementCategory(BaseModel):
     probability_percent: float
 
 
-class SettlementDistributionEntry(BaseModel):
-    player_id: int
+class SettlementTicketHolder(BaseModel):
     username: str
     tickets: int = Field(ge=1)
+
+
+class SettlementDistributionEntry(SettlementTicketHolder):
+    player_id: int
     probability_percent: float = Field(ge=0, le=100)
     rank: int = Field(ge=1)
 

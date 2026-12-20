@@ -3595,6 +3595,33 @@ body.minigame-fullscreen-open {
   display: grid;
 }
 
+.settlement-tickets {
+  width: min(100%, 760px);
+  margin-top: 24px;
+}
+
+.settlement-tickets .icon-button {
+  margin-left: auto;
+}
+
+.settlement-ticket-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.settlement-ticket-row:last-child {
+  padding-bottom: 0;
+}
+
+.settlement-ticket-row small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+
 .toggle-row {
   gap: 20px;
   display: flex;

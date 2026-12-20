@@ -5,9 +5,15 @@ from fastapi import APIRouter
 from app.api.deps import CurrentAdmin, CurrentPlayer, DbSession
 from app.core.config import get_settings
 from app.schemas.settlements import SettlementSettingsRead, SettlementSettingsUpdate
-from app.schemas.stats import SettlementCategoryKey, SettlementDistribution, SettlementResponse
+from app.schemas.stats import (
+    SettlementCategoryKey,
+    SettlementDistribution,
+    SettlementResponse,
+    SettlementTicketHolder,
+)
 from app.services.settlements import (
     calculate_settlement_tickets,
+    get_admin_settlement_tickets,
     get_effective_settlement_settings,
     get_settlement_distribution,
     update_settlement_settings,
@@ -45,6 +51,13 @@ def get_category_distribution(
     current_player: CurrentPlayer,
 ) -> SettlementDistribution:
     return get_settlement_distribution(db, user_id=current_player.id, category=category)
+
+
+@admin_router.get("/tickets")
+def list_admin_settlement_tickets(
+    db: DbSession, _: CurrentAdmin
+) -> dict[SettlementCategoryKey, list[SettlementTicketHolder]]:
+    return get_admin_settlement_tickets(db)
 
 
 @admin_router.get("/settings", response_model=SettlementSettingsRead)
